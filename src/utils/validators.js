@@ -178,6 +178,12 @@ export const fetchCNPJDataFromBrasilAPI = async (cnpj) => {
   const clean = unmask(cnpj);
   if (clean.length !== 14 || !isValidCNPJ(clean)) return null;
 
+  const formatApiCep = (rawCep) => {
+    const cleanCep = unmask(String(rawCep || ''));
+    if (!cleanCep) return '';
+    return maskCEP(cleanCep.length < 8 ? cleanCep.padStart(8, '0') : cleanCep);
+  };
+
   const mapSegment = (cnaeDesc) => {
     const desc = String(cnaeDesc || '').toLowerCase();
     if (desc.includes('veterin')) return 'Clinica Veterinaria';
@@ -217,7 +223,7 @@ export const fetchCNPJDataFromBrasilAPI = async (cnpj) => {
             cpfRepresentante: s.cpf_representante_legal || ''
           })),
           endereco: {
-            cep: data.cep ? maskCEP(data.cep) : '',
+            cep: formatApiCep(data.cep),
             logradouro: `${data.descricao_tipo_de_logradouro || ''} ${data.logradouro || ''}`.trim(),
             numero: data.numero || '',
             complemento: data.complemento || '',
@@ -263,7 +269,7 @@ export const fetchCNPJDataFromBrasilAPI = async (cnpj) => {
             cpfRepresentante: s.cpf_representante_legal || ''
           })),
           endereco: {
-            cep: data.cep ? maskCEP(data.cep) : '',
+            cep: formatApiCep(data.cep),
             logradouro: `${data.descricao_tipo_de_logradouro || ''} ${data.logradouro || ''}`.trim(),
             numero: data.numero || '',
             complemento: data.complemento || '',
@@ -319,7 +325,7 @@ export const fetchCNPJDataFromBrasilAPI = async (cnpj) => {
             cpfRepresentante: s.cpf_representante_legal || ''
           })),
           endereco: {
-            cep: est.cep ? maskCEP(est.cep) : '',
+            cep: formatApiCep(est.cep),
             logradouro: `${est.tipo_logradouro || ''} ${est.logradouro || ''}`.trim(),
             numero: est.numero || '',
             complemento: est.complemento || '',
@@ -366,7 +372,7 @@ export const fetchCNPJDataFromBrasilAPI = async (cnpj) => {
             cpfRepresentante: ''
           })) : [],
           endereco: {
-            cep: retorno.cep ? maskCEP(retorno.cep) : '',
+            cep: formatApiCep(retorno.cep),
             logradouro: retorno.logradouro || '',
             numero: retorno.numero || '',
             complemento: retorno.complemento || '',

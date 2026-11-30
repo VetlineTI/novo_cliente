@@ -665,13 +665,17 @@ export const RegistrationForm = ({ onSuccess }) => {
     }
   };
 
-  // Busca automática do CEP do Endereço Principal (PF e PJ)
+  // Busca automática do CEP do Endereço Principal (somente para PJ; PF preenche todos os campos manualmente)
   const handleMainCepChange = async (e) => {
     const val = maskCEP(e.target.value);
     setZipcode(val);
     setMainCepError('');
     if (errors.zipcode) {
       setErrors((prev) => ({ ...prev, zipcode: null }));
+    }
+
+    if (personType !== 'PJ') {
+      return;
     }
 
     const clean = unmask(val);
@@ -2222,12 +2226,16 @@ export const RegistrationForm = ({ onSuccess }) => {
                     <Info className="w-4 h-4 text-brand-green flex-shrink-0 mt-0.5" />
                     <div>
                       <p className="font-bold text-slate-800">
-                        {personType === 'PJ' && zipcode ? 'Endereço vinculado aos dados oficiais do CNPJ' : 'Preencha o CEP para buscar os dados de endereço'}
+                        {personType === 'PF'
+                          ? 'Preencha seu CEP e todos os dados de endereço'
+                          : (zipcode ? 'Endereço vinculado ao CEP / dados do CNPJ' : 'Preencha o CEP para buscar os dados de endereço')}
                       </p>
                       <p className="text-[11px] text-slate-600 mt-0.5">
-                        {personType === 'PJ' && zipcode
-                          ? 'Os dados de CEP, Rua, Bairro, Cidade e Estado foram preenchidos pelo CNPJ. Preencha o Número e Complemento abaixo.'
-                          : 'Ao digitar o CEP, os dados de Rua, Bairro, Cidade e Estado são preenchidos automaticamente abaixo.'}
+                        {personType === 'PF'
+                          ? 'Para Pessoa Física, digite o CEP e preencha manualmente Rua, Número, Bairro, Cidade e Estado abaixo.'
+                          : (zipcode
+                            ? 'Os dados de CEP, Rua, Bairro, Cidade e Estado foram preenchidos. Preencha o Número e Complemento abaixo.'
+                            : 'Ao digitar o CEP, os dados de Rua, Bairro, Cidade e Estado são preenchidos automaticamente abaixo (exceto Número e Complemento).')}
                       </p>
                     </div>
                   </div>
@@ -2410,6 +2418,7 @@ export const RegistrationForm = ({ onSuccess }) => {
                         />
                         {loadingCep && <Loader2 className="w-4 h-4 animate-spin text-brand-teal absolute right-3 top-1/2 -translate-y-1/2" />}
                       </div>
+                      {errors.deliveryCep && <p className="text-xs text-red-500 mt-1 font-medium">{errors.deliveryCep}</p>}
                       {cepError && <p className="text-[10px] text-amber-600 mt-1">{cepError}</p>}
                     </div>
 
@@ -2421,10 +2430,14 @@ export const RegistrationForm = ({ onSuccess }) => {
                       <input
                         type="text"
                         value={deliveryStreet}
-                        onChange={(e) => setDeliveryStreet(e.target.value)}
+                        onChange={(e) => {
+                          setDeliveryStreet(e.target.value);
+                          if (errors.deliveryStreet) setErrors(prev => ({ ...prev, deliveryStreet: null }));
+                        }}
                         placeholder="Ex: Av. Veterinária das Nações"
-                        className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm text-slate-800 bg-white"
+                        className={`w-full px-3.5 py-2.5 rounded-xl border text-sm text-slate-800 bg-white ${errors.deliveryStreet ? 'border-red-400' : 'border-slate-200'}`}
                       />
+                      {errors.deliveryStreet && <p className="text-xs text-red-500 mt-1 font-medium">{errors.deliveryStreet}</p>}
                     </div>
                   </div>
 
@@ -2434,10 +2447,14 @@ export const RegistrationForm = ({ onSuccess }) => {
                       <input
                         type="text"
                         value={deliveryNumber}
-                        onChange={(e) => setDeliveryNumber(e.target.value)}
+                        onChange={(e) => {
+                          setDeliveryNumber(e.target.value);
+                          if (errors.deliveryNumber) setErrors(prev => ({ ...prev, deliveryNumber: null }));
+                        }}
                         placeholder="123"
-                        className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm text-slate-800 bg-white"
+                        className={`w-full px-3.5 py-2.5 rounded-xl border text-sm text-slate-800 bg-white ${errors.deliveryNumber ? 'border-red-400' : 'border-slate-200'}`}
                       />
+                      {errors.deliveryNumber && <p className="text-xs text-red-500 mt-1 font-medium">{errors.deliveryNumber}</p>}
                     </div>
                     <div className="sm:col-span-3">
                       <label className="block text-xs font-semibold text-slate-700 mb-1">Bairro</label>
@@ -2454,23 +2471,31 @@ export const RegistrationForm = ({ onSuccess }) => {
                       <input
                         type="text"
                         value={deliveryCity}
-                        onChange={(e) => setDeliveryCity(e.target.value)}
+                        onChange={(e) => {
+                          setDeliveryCity(e.target.value);
+                          if (errors.deliveryCity) setErrors(prev => ({ ...prev, deliveryCity: null }));
+                        }}
                         placeholder="Cidade"
-                        className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm text-slate-800 bg-white"
+                        className={`w-full px-3.5 py-2.5 rounded-xl border text-sm text-slate-800 bg-white ${errors.deliveryCity ? 'border-red-400' : 'border-slate-200'}`}
                       />
+                      {errors.deliveryCity && <p className="text-xs text-red-500 mt-1 font-medium">{errors.deliveryCity}</p>}
                     </div>
                     <div className="sm:col-span-2">
                       <label className="block text-xs font-semibold text-slate-700 mb-1">UF *</label>
                       <select
                         value={deliveryState}
-                        onChange={(e) => setDeliveryState(e.target.value.toUpperCase())}
-                        className="w-full min-w-[70px] px-2.5 py-2.5 rounded-xl border border-slate-200 text-sm font-bold text-slate-800 bg-white cursor-pointer"
+                        onChange={(e) => {
+                          setDeliveryState(e.target.value.toUpperCase());
+                          if (errors.deliveryState) setErrors(prev => ({ ...prev, deliveryState: null }));
+                        }}
+                        className={`w-full min-w-[70px] px-2.5 py-2.5 rounded-xl border text-sm font-bold text-slate-800 bg-white cursor-pointer ${errors.deliveryState ? 'border-red-400' : 'border-slate-200'}`}
                       >
                         <option value="">UF</option>
                         {['AC', 'AL', 'AP', 'AM', 'BA', 'CE', 'DF', 'ES', 'GO', 'MA', 'MT', 'MS', 'MG', 'PA', 'PB', 'PR', 'PE', 'PI', 'RJ', 'RN', 'RS', 'RO', 'RR', 'SC', 'SP', 'SE', 'TO'].map(uf => (
                           <option key={uf} value={uf}>{uf}</option>
                         ))}
                       </select>
+                      {errors.deliveryState && <p className="text-xs text-red-500 mt-1 font-medium">{errors.deliveryState}</p>}
                     </div>
                   </div>
                 </div>
