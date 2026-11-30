@@ -6,7 +6,7 @@ import { SuccessModal } from './components/SuccessModal';
 import { AdminLogin } from './components/admin/AdminLogin';
 import { AdminDashboard } from './components/admin/AdminDashboard';
 import { getAdminSession, logoutAdmin } from './lib/adminAuth';
-import { ShieldCheck, Cookie, CheckCircle, Mail } from 'lucide-react';
+import { ShieldCheck, Cookie, CheckCircle, Mail, Clock } from 'lucide-react';
 import { TermsModal } from './components/TermsModal';
 import { CookieConsentBanner } from './components/CookieConsentBanner';
 
@@ -49,7 +49,7 @@ export function App() {
         // Redundância de segurança: garante o processamento da aprovação no servidor
         fetch(`/api/send-whatsapp-signup?action=confirm&email=${encodeURIComponent(emailParam)}`, {
           method: 'POST'
-        }).catch(() => {});
+        }).catch(() => { });
       }
       window.history.replaceState({}, '', window.location.pathname);
       window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -143,38 +143,63 @@ export function App() {
 
       {/* Conteúdo Principal: Apenas Formulário de Credenciamento */}
       <div className="flex-1">
-        {/* Banner de Confirmação do WhatsApp (quando o cliente clica no link do zap) */}
+        {/* Modal de Confirmação do WhatsApp (quando o cliente clica no link do zap) */}
         {whatsappConfirmed && (
-          <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-6">
-            <div className="p-4 sm:p-5 rounded-2xl bg-emerald-50 border-2 border-emerald-300 text-emerald-900 flex items-start sm:items-center justify-between gap-4 shadow-xs">
-              <div className="flex items-start sm:items-center gap-3">
-                <CheckCircle className="w-6 h-6 text-emerald-600 flex-shrink-0 mt-0.5 sm:mt-0" />
-                <div>
-                  <p className="font-bold text-sm sm:text-base">🎉 Cadastro realizado com sucesso!</p>
-                  <p className="text-xs sm:text-sm text-emerald-800 mt-1 flex flex-wrap items-center gap-1">
-                    <Mail className="w-4 h-4 text-emerald-600 flex-shrink-0" />
-                    <span>
-                      Em breve você receberá um e-mail{' '}
-                      {confirmedEmail ? (
-                        <>
-                          em <strong>{confirmedEmail}</strong>
-                        </>
-                      ) : (
-                        'no endereço informado no cadastro'
-                      )}{' '}
-                      com sua <strong>senha provisória</strong> para acessar o e-commerce.
-                    </span>
+          <div
+            className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/65 backdrop-blur-xs animate-fadeIn"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="whatsapp-confirm-title"
+          >
+            <div className="bg-white rounded-3xl shadow-2xl border border-emerald-200 max-w-md w-full overflow-hidden">
+              {/* Cabeçalho com destaque visual */}
+              <div className="bg-gradient-to-br from-emerald-600 to-teal-700 px-6 py-6 text-center text-white">
+                <div className="w-16 h-16 rounded-full bg-white/20 border-2 border-white/40 flex items-center justify-center mx-auto mb-3 shadow-inner">
+                  <CheckCircle className="w-9 h-9 text-white" />
+                </div>
+                <h2 id="whatsapp-confirm-title" className="text-xl sm:text-2xl font-extrabold tracking-tight">
+                  Cadastro confirmado com sucesso!
+                </h2>
+                <p className="text-xs sm:text-sm text-emerald-50 mt-1">
+                  Seu número foi validado e seu cadastro foi encaminhado.
+                </p>
+              </div>
+
+              {/* Corpo da mensagem */}
+              <div className="p-6 space-y-4 text-slate-700">
+                <div className="flex items-start gap-3 p-4 rounded-2xl bg-emerald-50 border border-emerald-200">
+                  <Mail className="w-5 h-5 text-emerald-600 flex-shrink-0 mt-0.5" />
+                  <p className="text-sm leading-relaxed text-emerald-950">
+                    Você receberá um e-mail{' '}
+                    {confirmedEmail ? (
+                      <>
+                        em <strong className="break-all">{confirmedEmail}</strong>
+                      </>
+                    ) : (
+                      'no endereço informado no cadastro'
+                    )}{' '}
+                    com sua <strong>senha provisória</strong> para acessar o e-commerce.
                   </p>
                 </div>
+
+                <div className="flex items-start gap-3 p-4 rounded-2xl bg-amber-50 border border-amber-200">
+                  <Clock className="w-5 h-5 text-amber-600 flex-shrink-0 mt-0.5" />
+                  <div className="text-sm text-amber-950">
+                    <p className="font-bold">Prazo de recebimento do e-mail: 20 a 30 minutos</p>
+                    <p className="text-xs text-amber-800 mt-0.5">
+                      O envio leva em média de <strong>20 a 30 minutos</strong>. Caso não localize na caixa de entrada, verifique também a pasta de Spam ou Lixo Eletrônico.
+                    </p>
+                  </div>
+                </div>
+
+                <button
+                  type="button"
+                  onClick={() => setWhatsappConfirmed(false)}
+                  className="w-full py-3.5 px-6 rounded-xl bg-emerald-600 hover:bg-emerald-700 active:scale-[0.99] text-white font-bold text-base shadow-md hover:shadow-lg transition-all cursor-pointer"
+                >
+                  OK
+                </button>
               </div>
-              <button
-                type="button"
-                onClick={() => setWhatsappConfirmed(false)}
-                className="text-xs font-semibold text-emerald-700 hover:text-emerald-900 px-2 py-1 rounded cursor-pointer"
-                aria-label="Fechar aviso"
-              >
-                ✕
-              </button>
             </div>
           </div>
         )}
