@@ -151,7 +151,7 @@ export function App() {
             aria-modal="true"
             aria-labelledby="whatsapp-confirm-title"
           >
-            <div className="bg-white rounded-3xl shadow-2xl border border-emerald-200 max-w-md w-full overflow-hidden">
+            <div className="bg-white rounded-3xl shadow-2xl border border-emerald-200 max-w-lg w-full overflow-hidden">
               {/* Cabeçalho com destaque visual */}
               <div className="bg-gradient-to-br from-emerald-600 to-teal-700 px-6 py-6 text-center text-white">
                 <div className="w-16 h-16 rounded-full bg-white/20 border-2 border-white/40 flex items-center justify-center mx-auto mb-3 shadow-inner">
