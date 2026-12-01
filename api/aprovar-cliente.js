@@ -8,13 +8,13 @@ import { createClient } from '@supabase/supabase-js';
 // 3. Dispara o webhook no n8n a partir do servidor com segredo e URL protegidos
 // ==============================================================================
 
-const N8N_MOINHO_WEBHOOK_URL = 
-  process.env.N8N_MOINHO_WEBHOOK_URL || 
+const N8N_MOINHO_WEBHOOK_URL =
+  process.env.N8N_MOINHO_WEBHOOK_URL ||
   'https://n8n.srv1055305.hstgr.cloud/webhook/novo-cliente-moinho';
 
-const N8N_WEBHOOK_SECRET = 
-  process.env.N8N_WEBHOOK_SECRET || 
-  process.env.INTERNAL_API_SECRET || 
+const N8N_WEBHOOK_SECRET =
+  process.env.N8N_WEBHOOK_SECRET ||
+  process.env.INTERNAL_API_SECRET ||
   '';
 
 export default async function handler(req, res) {
@@ -209,11 +209,10 @@ export default async function handler(req, res) {
         .update({
           condicao_pagamento: finalCondicao,
           praz_medio: finalPrazo,
-          limite_credito: finalLimite,
-          credit_limit: finalLimite
+          limite_credito: finalLimite
         })
         .eq('id', clientRecord.id)
-        .then(() => {})
+        .then(() => { })
         .catch(e => console.warn('Falha não bloqueante ao salvar condicao/prazo/limite no banco:', e));
     }
 
