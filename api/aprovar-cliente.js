@@ -197,24 +197,41 @@ export default async function handler(req, res) {
       ? 500.00
       : (Number(clientRecord.limite_credito || 0) > 0 ? Number(clientRecord.limite_credito) : calculatedLimite);
 
-    // Se o registro no banco estiver sem condição/prazo/limite atualizado, salva no banco em background
-    if (
-      clientRecord.condicao_pagamento === null || clientRecord.condicao_pagamento === undefined ||
-      clientRecord.praz_medio === null || clientRecord.praz_medio === undefined ||
-      (hasProtesto && Number(clientRecord.limite_credito) !== 500)
-    ) {
-      supabaseAdmin
-        .schema('novo_cliente')
-        .from('data_new_cliente')
-        .update({
-          condicao_pagamento: finalCondicao,
-          praz_medio: finalPrazo,
-          limite_credito: finalLimite
-        })
-        .eq('id', clientRecord.id)
-        .then(() => { })
-        .catch(e => console.warn('Falha não bloqueante ao salvar condicao/prazo/limite no banco:', e));
+    const previousStatus = clientRecord.status || 'em_analise';
+
+    // Marca status='aprovado' e salva condição/prazo/limite no banco ANTES de chamar o n8n,
+    // pois a query do n8n filtra por WHERE id = $1 AND status = 'aprovado' AND cd_clien IS NULL.
+    const { error: preApproveErr } = await supabaseAdmin
+      .schema('novo_cliente')
+      .from('data_new_cliente')
+      .update({
+        status: 'aprovado',
+        condicao_pagamento: finalCondicao,
+        praz_medio: finalPrazo,
+        limite_credito: finalLimite
+      })
+      .eq('id', clientRecord.id);
+
+    if (preApproveErr) {
+      console.error('aprovar-cliente: Erro ao atualizar status/limites antes do n8n:', preApproveErr);
+      return res.status(500).json({
+        success: false,
+        error: 'Erro ao preparar registro no banco antes de enviar ao ERP Moinho.'
+      });
     }
+
+    const revertStatusOnFailure = async () => {
+      try {
+        await supabaseAdmin
+          .schema('novo_cliente')
+          .from('data_new_cliente')
+          .update({ status: previousStatus })
+          .eq('id', clientRecord.id)
+          .is('cd_clien', null);
+      } catch (revErr) {
+        console.warn('aprovar-cliente: Falha ao reverter status após erro no n8n:', revErr);
+      }
+    };
 
     const payload = {
       event: 'CLIENT_APPROVED',
@@ -301,6 +318,7 @@ export default async function handler(req, res) {
       responseText = await n8nResponse.text();
     } catch (whErr) {
       clearTimeout(timeoutId);
+      await revertStatusOnFailure();
       if (whErr.name === 'AbortError') {
         console.error('aprovar-cliente: Timeout de 45s atingido ao aguardar n8n/Moinho.');
         return res.status(504).json({
@@ -320,6 +338,7 @@ export default async function handler(req, res) {
 
     // Se o HTTP status do n8n não foi 2xx, reporta erro imediatamente
     if (!n8nResponse.ok) {
+      await revertStatusOnFailure();
       const errMsg = typeof responseData === 'object' && (responseData?.error || responseData?.message)
         ? (responseData.error || responseData.message)
         : `Erro na comunicação com o n8n/ERP (HTTP ${n8nResponse.status})`;
@@ -335,6 +354,7 @@ export default async function handler(req, res) {
     // o workflow processou outros cadastros; não devolvemos cd_clien para não gravar código errado.
     const items = Array.isArray(responseData) ? responseData : (responseData ? [responseData] : []);
     if (items.length !== 1) {
+      await revertStatusOnFailure();
       console.error(`aprovar-cliente: n8n retornou ${items.length} itens para o cliente ${clientRecord.id}`);
       return res.status(502).json({
         success: false,
@@ -347,6 +367,7 @@ export default async function handler(req, res) {
 
     const item = items[0] || {};
     if (item.error || item.resultado === 'ERRO') {
+      await revertStatusOnFailure();
       const errDetail = item.error || item.message || 'Erro ao gravar cliente no ERP Moinho.';
       console.error(`aprovar-cliente: erro do ERP para cliente ${clientRecord.id} (${clientRecord.cpf_cnpj}):`, errDetail);
       return res.status(502).json({

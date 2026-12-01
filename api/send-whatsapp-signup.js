@@ -217,8 +217,11 @@ export default async function handler(req, res) {
                   ? Number(clientRecord.praz_medio)
                   : calculatedPrazo;
 
-                // Atualiza os dados de auditoria no Supabase ANTES do envio ao ERP
+                // Atualiza os dados de auditoria e marca status='aprovado' no Supabase ANTES do envio ao ERP
+                // (o workflow do n8n consulta WHERE id = $1 AND status = 'aprovado' AND cd_clien IS NULL)
                 const preAuditUpdates = {
+                  status: 'aprovado',
+                  whatsapp_confirmed: true,
                   condicao_pagamento: finalCondicao,
                   praz_medio: finalPrazo,
                   limite_credito: finalLimite,
@@ -394,10 +397,21 @@ export default async function handler(req, res) {
                 } else if (n8nResponse.ok && !item.error && (item.resultado === 'OK' || item.ok === true || item.success === true)) {
                   dbUpdates.status = 'aprovado';
                   console.log(`Cliente ${cleanEmail} confirmado pelo n8n/Moinho sem cd_clien explícito.`);
+                } else if (!item.error) {
+                  const detail = !n8nResponse.ok
+                    ? `HTTP ${n8nResponse.status}`
+                    : (responseText ? `Resposta inesperada: ${String(responseText).slice(0, 120)}` : `Resposta vazia (HTTP ${n8nResponse.status})`);
+                  console.warn(`n8n/Moinho não confirmou gravação para ${cleanEmail}: ${detail}. Revertendo status para em_analise.`);
+                  dbUpdates.status = 'em_analise';
+                  const curObs = clientRecord.observacoes || '';
+                  if (!curObs.includes('não confirmou gravação')) {
+                    dbUpdates.observacoes = curObs ? `${curObs} | [Moinho: n8n não confirmou gravação (${detail})]` : `[Moinho: n8n não confirmou gravação (${detail})]`;
+                  }
                 }
 
                 if (item.error) {
                   console.warn(`Aviso do n8n/Moinho para cliente ${clientRecord.id}:`, item.error);
+                  dbUpdates.status = 'em_analise';
                   const curObs = clientRecord.observacoes || '';
                   dbUpdates.observacoes = curObs ? `${curObs} | [Moinho: ${item.error}]` : `[Moinho: ${item.error}]`;
                 }
@@ -426,6 +440,21 @@ export default async function handler(req, res) {
           }
           } catch (eMoinho) {
           console.error('Erro no processamento de auditoria e envio ao Moinho na confirmação de WhatsApp:', eMoinho);
+          // Garante reversão para em_analise caso o envio ao n8n tenha dado timeout ou erro de rede
+          try {
+            await fetch(`${supabaseUrl.replace(/\/$/, '')}/rest/v1/data_new_cliente?email=ilike.${encodeURIComponent(cleanEmail)}&cd_clien=is.null&status=eq.aprovado`, {
+              method: 'PATCH',
+              headers: {
+                'apikey': supabaseServiceKey,
+                'Authorization': `Bearer ${supabaseServiceKey}`,
+                'Content-Type': 'application/json',
+                'Prefer': 'return=minimal',
+                'Accept-Profile': 'novo_cliente',
+                'Content-Profile': 'novo_cliente'
+              },
+              body: JSON.stringify({ status: 'em_analise' })
+            });
+          } catch (_) {}
         }
 
       } catch (e) {
