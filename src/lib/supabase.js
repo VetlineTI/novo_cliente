@@ -1217,6 +1217,7 @@ export const submitNewClient = async (clientData) => {
 
   if (isSupabaseConfigured && supabase) {
     // 1. Método Principal: Função RPC insert_novo_cliente no schema novo_cliente
+    let lastRpcErrorMessage = '';
     try {
       let rpcOutcome = await supabase.schema('novo_cliente').rpc('insert_novo_cliente', {
         client_payload: ptPayload
@@ -1227,6 +1228,13 @@ export const submitNewClient = async (clientData) => {
         });
       }
       const { data: rpcData, error: rpcError } = rpcOutcome;
+
+      if (rpcError) {
+        lastRpcErrorMessage = [rpcError.message, rpcError.details, rpcError.hint, rpcError.code ? `código ${rpcError.code}` : '']
+          .filter(Boolean)
+          .join(' | ');
+        console.error('[insert_novo_cliente] Falha na RPC:', rpcError);
+      }
 
       if (!rpcError && rpcData) {
         logRateLimitAttempt(clientIp, enrichedData.cpf_cnpj || enrichedData.document_number, 'cadastro_cliente');
@@ -1248,7 +1256,10 @@ export const submitNewClient = async (clientData) => {
           error: rpcError.message.replace('CLIENT_ALREADY_APPROVED:', '').trim()
         };
       }
-    } catch (errRpc) {}
+    } catch (errRpc) {
+      lastRpcErrorMessage = errRpc?.message || String(errRpc);
+      console.error('[insert_novo_cliente] Exceção na RPC:', errRpc);
+    }
 
     // 2. Método Secundário: Inserção direta no schema novo_cliente resiliente a colunas ausentes
     try {
@@ -1265,9 +1276,12 @@ export const submitNewClient = async (clientData) => {
       }
 
       if (res.error) {
+        // O INSERT direto é bloqueado para anon por segurança; o erro relevante é o da RPC
         return { 
           success: false, 
-          error: `Erro ao salvar no schema novo_cliente: ${res.error.message}. Execute o script SQL no Supabase.` 
+          error: lastRpcErrorMessage
+            ? `Erro ao salvar cadastro (RPC insert_novo_cliente): ${lastRpcErrorMessage}`
+            : `Erro ao salvar no schema novo_cliente: ${res.error.message}.`
         };
       }
     } catch (errCustom) {
