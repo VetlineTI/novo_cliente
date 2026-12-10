@@ -665,17 +665,13 @@ export const RegistrationForm = ({ onSuccess }) => {
     }
   };
 
-  // Busca automática do CEP do Endereço Principal (somente para PJ; PF preenche todos os campos manualmente)
+  // Busca automática do CEP do Endereço Principal (PJ e PF: preenche Rua, Bairro, Cidade e UF, exceto Número e Complemento)
   const handleMainCepChange = async (e) => {
     const val = maskCEP(e.target.value);
     setZipcode(val);
     setMainCepError('');
     if (errors.zipcode) {
       setErrors((prev) => ({ ...prev, zipcode: null }));
-    }
-
-    if (personType !== 'PJ') {
-      return;
     }
 
     const clean = unmask(val);
@@ -2226,16 +2222,14 @@ export const RegistrationForm = ({ onSuccess }) => {
                     <Info className="w-4 h-4 text-brand-green flex-shrink-0 mt-0.5" />
                     <div>
                       <p className="font-bold text-slate-800">
-                        {personType === 'PF'
-                          ? 'Preencha seu CEP e todos os dados de endereço'
-                          : (zipcode ? 'Endereço vinculado ao CEP / dados do CNPJ' : 'Preencha o CEP para buscar os dados de endereço')}
+                        {zipcode
+                          ? (personType === 'PJ' ? 'Endereço vinculado ao CEP / dados do CNPJ' : 'Endereço preenchido pelo CEP')
+                          : 'Preencha o CEP para buscar os dados de endereço'}
                       </p>
                       <p className="text-[11px] text-slate-600 mt-0.5">
-                        {personType === 'PF'
-                          ? 'Para Pessoa Física, digite o CEP e preencha manualmente Rua, Número, Bairro, Cidade e Estado abaixo.'
-                          : (zipcode
-                            ? 'Os dados de CEP, Rua, Bairro, Cidade e Estado foram preenchidos. Preencha o Número e Complemento abaixo.'
-                            : 'Ao digitar o CEP, os dados de Rua, Bairro, Cidade e Estado são preenchidos automaticamente abaixo (exceto Número e Complemento).')}
+                        {zipcode
+                          ? 'Os dados de CEP, Rua, Bairro, Cidade e Estado foram preenchidos. Preencha o Número e Complemento abaixo.'
+                          : 'Ao digitar o CEP, os dados de Rua, Bairro, Cidade e Estado são preenchidos automaticamente abaixo (exceto Número e Complemento).'}
                       </p>
                     </div>
                   </div>
@@ -2268,11 +2262,9 @@ export const RegistrationForm = ({ onSuccess }) => {
                   <div>
                     <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5 flex items-center justify-between">
                       <span>Número <span className="text-red-500">*</span></span>
-                      {personType === 'PJ' && (
-                        <span className="text-[10px] font-semibold text-amber-700 bg-amber-50 px-1.5 py-0.5 rounded border border-amber-200">
-                          Preenchimento obrigatório
-                        </span>
-                      )}
+                      <span className="text-[10px] font-semibold text-amber-700 bg-amber-50 px-1.5 py-0.5 rounded border border-amber-200">
+                        Preenchimento obrigatório
+                      </span>
                     </label>
                     <input
                       type="text"
