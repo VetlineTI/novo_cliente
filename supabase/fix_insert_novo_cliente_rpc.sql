@@ -87,8 +87,7 @@ BEGIN
         cpf_cnpj,
         razao_social_nome,
         nome_fantasia,
-        possui_ie,
-        numero_ie,
+        -- possui_ie / numero_ie foram removidas da tabela (redundantes com tp_inscricao / numero_inscricao)
         tp_inscricao,
         numero_inscricao,
         crmv,
@@ -146,8 +145,6 @@ BEGIN
         regexp_replace(COALESCE(client_payload->>'cpf_cnpj', client_payload->>'document_number', ''), '\D', '', 'g'),
         COALESCE(client_payload->>'razao_social_nome', client_payload->>'full_name', ''),
         COALESCE(client_payload->>'nome_fantasia', client_payload->>'trade_name', NULL),
-        (v_tp_inscr = 'E'),
-        v_num_inscr,
         v_tp_inscr,
         v_num_inscr,
         COALESCE(client_payload->>'crmv', NULL),
