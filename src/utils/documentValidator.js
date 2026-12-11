@@ -274,32 +274,55 @@ export async function validateDocumentAttachment(file, { expectedDocument = '', 
         } catch (e) {}
       }
 
-      // Se o texto ainda for insuficiente ou não conter termos da categoria, tenta OCR com rotação (90° e 270°)
+      // Se o texto ainda for insuficiente, não conter termos da categoria, ou ainda não tiver encontrado o documento/CRMV esperado,
+      // tenta OCR com rotação (90°, 270° e 180°), pois fotos de celular frequentemente vêm deitadas.
       const relevantKeywords = DOC_KEYWORDS[category] || DOC_KEYWORDS.IDENTIFICATION;
       const checkHasKeywords = (txt) => {
         const norm = txt.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
         return relevantKeywords.some(kw => norm.includes(kw.normalize('NFD').replace(/[\u0300-\u036f]/g, '')));
       };
 
-      if ((extractedText.trim().length < 25 || !checkHasKeywords(extractedText)) && !isPdf) {
-        try {
-          // Tentativa 1: Rotacionado 90° (foto em pé / deitada)
-          const canvas90 = rotateCanvas(canvasForOCR, 90);
-          if (jsQR && !qrData) {
-            qrData = scanQRCodeFromCanvas(canvas90, jsQR);
+      const cleanExpectedDocDigits = unmask(expectedDocument || '');
+      const cleanExpectedCrmvDigits = String(expectedCrmv || '').replace(/\D/g, '');
+      const hasExpectedTarget = (txt) => {
+        const digitsOnly = String(txt || '').replace(/\D/g, '');
+        if (cleanExpectedCrmvDigits.length >= 2) {
+          if (
+            extractCrmvsFromText(txt).includes(cleanExpectedCrmvDigits) ||
+            digitsOnly.includes(cleanExpectedCrmvDigits) ||
+            new RegExp(`\\b${cleanExpectedCrmvDigits}\\b`).test(txt)
+          ) {
+            return true;
           }
-          const ocr90 = await Tesseract.recognize(canvas90, 'por', { logger: () => {} });
-          const text90 = ocr90?.data?.text || '';
-          extractedText += ' ' + text90;
+          return false;
+        }
+        if (cleanExpectedDocDigits.length === 11 || cleanExpectedDocDigits.length === 14) {
+          return digitsOnly.includes(cleanExpectedDocDigits);
+        }
+        return checkHasKeywords(txt);
+      };
 
-          // Se ainda não encontrou termos, tenta 270°
-          if (!checkHasKeywords(extractedText)) {
-            const canvas270 = rotateCanvas(canvasForOCR, 270);
+      const needsRotationFallback = !isPdf && (
+        extractedText.trim().length < 25 ||
+        !checkHasKeywords(extractedText) ||
+        !hasExpectedTarget(extractedText)
+      );
+
+      if (needsRotationFallback) {
+        try {
+          for (const angle of [90, 270, 180]) {
+            const rotatedCanvas = rotateCanvas(canvasForOCR, angle);
             if (jsQR && !qrData) {
-              qrData = scanQRCodeFromCanvas(canvas270, jsQR);
+              qrData = scanQRCodeFromCanvas(rotatedCanvas, jsQR);
             }
-            const ocr270 = await Tesseract.recognize(canvas270, 'por', { logger: () => {} });
-            extractedText += ' ' + (ocr270?.data?.text || '');
+            const ocrRot = await Tesseract.recognize(rotatedCanvas, 'por', { logger: () => {} });
+            const rotText = ocrRot?.data?.text || '';
+            if (rotText) {
+              extractedText += ' ' + rotText;
+            }
+            if (hasExpectedTarget(extractedText) && checkHasKeywords(extractedText)) {
+              break;
+            }
           }
         } catch (rotErr) {
           console.warn('Fallback de OCR multi-orientação:', rotErr);
@@ -566,17 +589,26 @@ export async function validateDocumentAttachment(file, { expectedDocument = '', 
       }
 
       if (cleanExpectedCrmvDigits && foundCrmvs.length > 0 && !crmvMatched) {
-        const divergentCrmv = foundCrmvs[0];
-        return {
-          isValid: false,
-          isWarning: true,
-          status: 'CRMV_MISMATCH',
-          badge: 'CRMV Divergente no Documento',
-          message: `O documento contém o CRMV ${divergentCrmv}, diferente do CRMV informado (${expectedCrmv}).`,
-          details: 'Por favor, anexe a carteira do CRMV pertencente ao mesmo número informado.',
-          score: 20,
-          qrFound: Boolean(qrData)
-        };
+        // Se o nome do titular informado bate com o texto do documento, não acusa divergência por ruído de OCR
+        const expectedNameTokens = normalizeText(expectedName || '')
+          .split(/\s+/)
+          .filter(t => t.length >= 3);
+        const nameMatchesDoc = expectedNameTokens.length >= 2 &&
+          expectedNameTokens.filter(t => normalizedText.includes(t)).length >= 2;
+
+        if (!nameMatchesDoc) {
+          const divergentCrmv = foundCrmvs[0];
+          return {
+            isValid: false,
+            isWarning: true,
+            status: 'CRMV_MISMATCH',
+            badge: 'CRMV Divergente no Documento',
+            message: `O documento contém o CRMV ${divergentCrmv}, diferente do CRMV informado (${expectedCrmv}).`,
+            details: 'Por favor, anexe a carteira do CRMV pertencente ao mesmo número informado.',
+            score: 20,
+            qrFound: Boolean(qrData)
+          };
+        }
       }
     }
 
@@ -748,22 +780,25 @@ export async function validateCompanyAttachment(file, { expectedCnpj = '', expec
 export function extractCrmvsFromText(text) {
   if (!text) return [];
   const found = new Set();
-  
+
+  // Remove datas no formato dd/mm/aaaa ou dd-mm-aaaa para evitar confundir ano (ex: 2004, 2202) com CRMV
+  const textWithoutDates = String(text).replace(/\b\d{1,2}[\/\-]\d{1,2}[\/\-]\d{2,4}\b/g, ' ');
+
   // Padrões comuns em carteiras do CRMV, certidões e identidades profissionais
   const crmvPatterns = [
-    /crmv[\s\-\/\.:]*(?:[a-z]{2})?[\s\-\/\.:]*(?:n[oº°\.]?)?[\s\-\/\.:]*(\d{2,8})/gi,
-    /crmv[\s\-\/\.:]*(\d{2,8})[\s\-\/\.:]*(?:[a-z]{2})?/gi,
-    /(?:inscri[cç][aã]o|registro|carteira|m[eé]dico\s*veterin[aá]rio)[\s\-\/\.:]*(?:n[oº°\.]?)?[\s\-\/\.:]*(\d{2,8})/gi,
+    /crmv[\s\-\/\.:]*(?:[a-z]{2})?[\s\-\/\.:]*(?:n[oº°\.]?)?[\s\-\/\.:]*(\d{3,8})\b/gi,
+    /crmv[\s\-\/\.:]*(\d{3,8})[\s\-\/\.:]*(?:[a-z]{2})?\b/gi,
+    /(?:(?<!data\s+de\s+)inscri[cç][aã]o|registro|carteira|m[eé]dico\s*veterin[aá]rio)[\s\-\/\.:]*(?:n[oº°\.]?)?[\s\-\/\.:]*(\d{3,8})\b/gi,
     /\b(\d{3,7})\s*[\/-]\s*(?:sp|rj|mg|rs|pr|sc|ba|go|df|es|pe|ce|pa|mt|ms|am|rn|pb|al|se|pi|to|ro|ac|ap|rr)\b/gi,
     /\b(?:sp|rj|mg|rs|pr|sc|ba|go|df|es|pe|ce|pa|mt|ms|am|rn|pb|al|se|pi|to|ro|ac|ap|rr)\s*[\/-]?\s*(\d{3,7})\b/gi
   ];
 
   for (const pattern of crmvPatterns) {
     let match;
-    while ((match = pattern.exec(text)) !== null) {
+    while ((match = pattern.exec(textWithoutDates)) !== null) {
       if (match[1]) {
         const digits = match[1].replace(/\D/g, '');
-        if (digits.length >= 2 && digits.length <= 8) {
+        if (digits.length >= 3 && digits.length <= 8) {
           found.add(digits);
         }
       }
